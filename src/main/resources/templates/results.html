@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Results - Best Mobile Phone Brand</title>
+    <link rel="stylesheet" href="/css/style.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/echarts/5.5.0/echarts.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📊 Voting Results</h1>
+            <p class="subtitle">See which mobile phone brand leads the vote!</p>
+            <div class="total-votes">
+                <span>Total Votes: <strong id="totalVotes" th:text="${totalVotes}">0</strong></span>
+            </div>
+        </header>
+
+        <div th:if="${topBrand != null}" class="winner-banner">
+            <div class="trophy">🏆</div>
+            <div class="winner-info">
+                <h2>Current Leader</h2>
+                <span class="winner-name" th:text="${topBrand.name}">Brand</span>
+                <span class="winner-votes" th:text="${topBrand.voteCount} + ' votes'">0 votes</span>
+            </div>
+        </div>
+
+        <!-- ECharts Section -->
+        <div class="charts-section">
+            <div class="chart-container">
+                <div id="pieChart" class="chart-box"></div>
+            </div>
+            <div class="chart-container">
+                <div id="barChart" class="chart-box"></div>
+            </div>
+        </div>
+
+        <h2 style="text-align:center; margin-bottom: 15px; color: #2c3e50;">Detailed Rankings</h2>
+        <div class="leaderboard" id="leaderboard">
+            <div class="rank-row" th:each="brand, iter : ${brands}" th:classappend="'rank-' + (${iter.index} + 1)">
+                <div class="rank-number" th:text="${iter.index} + 1">1</div>
+                <div class="rank-brand">
+                    <span class="rank-name" th:text="${brand.name}">Brand</span>
+                    <div class="progress-bar-container">
+                        <div class="progress-bar" th:style="'width: ' + (${totalVotes > 0} ? ${#numbers.formatDecimal((brand.voteCount / totalVotes) * 100, 1, 2)} : 0) + '%'" th:attr="data-votes=${brand.voteCount}"></div>
+                    </div>
+                </div>
+                <div class="rank-votes">
+                    <span class="vote-num" th:text="${brand.voteCount}">0</span>
+                    <span class="vote-label">votes</span>
+                </div>
+                <div class="rank-percent" th:text="${totalVotes > 0} ? ${#numbers.formatDecimal((brand.voteCount / totalVotes) * 100, 1, 2)} + '%' : '0%'">
+                    0%
+                </div>
+            </div>
+        </div>
+
+        <div class="actions">
+            <a href="/" class="btn btn-back">🗳️ Back to Voting</a>
+            <button class="btn btn-refresh" onclick="refreshAll()">🔄 Refresh</button>
+        </div>
+    </div>
+
+    <script>
+        let pieChartInstance = null;
+        let barChartInstance = null;
+
+        async function refreshAll() {
+            try {
+                const response = await fetch('/api/chart-data');
+                if (!response.ok) throw new Error('Failed to fetch');
+
+                const data = await response.json();
+                document.getElementById('totalVotes').textContent = data.totalVotes;
+
+                updateLeaderboard(data);
+                updateCharts(data);
+
+                // Update winner banner
+                const names = data.names;
+                const votes = data.votes;
+                if (names.length > 0) {
+                    document.querySelector('.winner-name').textContent = names[0];
+                    document.querySelector('.winner-votes').textContent = votes[0] + ' votes';
+                }
+            } catch (error) {
+                console.error('Refresh failed:', error);
+            }
+        }
+
+        function updateLeaderboard(data) {
+            const leaderboard = document.getElementById('leaderboard');
+            leaderboard.innerHTML = '';
+            const totalVotes = data.totalVotes;
+
+            data.names.forEach((name, index) => {
+                const percent = totalVotes > 0 ? ((data.votes[index] / totalVotes) * 100).toFixed(2) : 0;
+                const row = document.createElement('div');
+                row.className = 'rank-row rank-' + (index + 1);
+                row.innerHTML = `
+                    <div class="rank-number">${index + 1}</div>
+                    <div class="rank-brand">
+                        <span class="rank-name">${name}</span>
+                        <div class="progress-bar-container">
+                            <div class="progress-bar" style="width: ${percent}%"></div>
+                        </div>
+                    </div>
+                    <div class="rank-votes">
+                        <span class="vote-num">${data.votes[index]}</span>
+                        <span class="vote-label">votes</span>
+                    </div>
+                    <div class="rank-percent">${percent}%</div>
+                `;
+                leaderboard.appendChild(row);
+            });
+        }
+
+        function initCharts() {
+            pieChartInstance = echarts.init(document.getElementById('pieChart'));
+            barChartInstance = echarts.init(document.getElementById('barChart'));
+
+            refreshAll();
+
+            window.addEventListener('resize', () => {
+                pieChartInstance && pieChartInstance.resize();
+                barChartInstance && barChartInstance.resize();
+            });
+        }
+
+        function updateCharts(data) {
+            const colors = [
+                '#667eea', '#764ba2', '#f6d365', '#fda085',
+                '#48c6ef', '#6f86d6', '#a8e6cf', '#ffd3b6',
+                '#ffaaa5', '#88d8b0'
+            ];
+
+            // Pie Chart
+            const pieData = data.names.map((name, i) => ({
+                name: name,
+                value: data.votes[i],
+                itemStyle: { color: colors[i % colors.length] }
+            }));
+
+            pieChartInstance.setOption({
+                title: {
+                    text: 'Vote Distribution',
+                    left: 'center',
+                    textStyle: { fontSize: 16, color: '#2c3e50' }
+                },
+                tooltip: {
+                    trigger: 'item',
+                    formatter: '{b}: {c} votes ({d}%)'
+                },
+                legend: {
+                    orient: 'vertical',
+                    right: '5%',
+                    top: 'center',
+                    textStyle: { fontSize: 12 }
+                },
+                series: [{
+                    type: 'pie',
+                    radius: ['30%', '60%'],
+                    center: ['35%', '55%'],
+                    avoidLabelOverlap: true,
+                    label: { show: false },
+                    emphasis: {
+                        label: { show: true, fontSize: 14, fontWeight: 'bold' },
+                        itemStyle: { shadowBlur: 10, shadowOffsetX: 0, shadowColor: 'rgba(0,0,0,0.5)' }
+                    },
+                    data: pieData
+                }]
+            });
+
+            // Bar Chart
+            barChartInstance.setOption({
+                title: {
+                    text: 'Votes per Brand',
+                    left: 'center',
+                    textStyle: { fontSize: 16, color: '#2c3e50' }
+                },
+                tooltip: {
+                    trigger: 'axis',
+                    axisPointer: { type: 'shadow' },
+                    formatter: function(params) {
+                        const p = params[0];
+                        return p.name + '<br/>Votes: <strong>' + p.value + '</strong><br/>' +
+                               data.percentages[data.names.indexOf(p.name)] + '% of total';
+                    }
+                },
+                grid: {
+                    left: '3%',
+                    right: '4%',
+                    bottom: '15%',
+                    containLabel: true
+                },
+                xAxis: {
+                    type: 'category',
+                    data: data.names,
+                    axisLabel: { rotate: 30, fontSize: 11 }
+                },
+                yAxis: {
+                    type: 'value',
+                    minInterval: 1
+                },
+                series: [{
+                    type: 'bar',
+                    data: data.votes.map((v, i) => ({
+                        value: v,
+                        itemStyle: {
+                            color: colors[i % colors.length],
+                            borderRadius: [4, 4, 0, 0]
+                        }
+                    })),
+                    barWidth: '45%',
+                    animationDuration: 800,
+                    animationEasing: 'elasticOut'
+                }]
+            });
+        }
+
+        document.addEventListener('DOMContentLoaded', initCharts);
+    </script>
+</body>
+</html>

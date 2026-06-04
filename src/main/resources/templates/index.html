@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vote - Best Mobile Phone Brand</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>📱 Best Mobile Phone Brand</h1>
+            <p class="subtitle">Cast your vote for the best mobile phone brand!</p>
+            <div class="total-votes">
+                <span>Total Votes: <strong id="totalVotes" th:text="${totalVotes}">0</strong></span>
+            </div>
+        </header>
+
+        <div class="brands-grid" id="brandsGrid">
+            <div class="brand-card" th:each="brand : ${brands}" th:data-brand-id="${brand.id}">
+                <div class="brand-info">
+                    <h2 class="brand-name" th:text="${brand.name}">Brand Name</h2>
+                    <div class="vote-count">
+                        Votes: <span class="count" th:id="'count-' + ${brand.id}" th:text="${brand.voteCount}">0</span>
+                    </div>
+                </div>
+                <button class="vote-btn" th:data-brand-id="${brand.id}" th:data-brand-name="${brand.name}" onclick="castVote(this)">
+                    🗳️ Vote
+                </button>
+            </div>
+        </div>
+
+        <div class="actions">
+            <a href="/results" class="btn btn-results">📊 View Results</a>
+        </div>
+
+        <div id="toast" class="toast hidden"></div>
+    </div>
+
+    <script>
+        async function castVote(button) {
+            const brandId = button.getAttribute('data-brand-id');
+            const brandName = button.getAttribute('data-brand-name');
+            const countSpan = document.getElementById('count-' + brandId);
+            const totalSpan = document.getElementById('totalVotes');
+
+            // Disable button to prevent double voting
+            button.disabled = true;
+            button.textContent = '⏳ Voting...';
+
+            try {
+                const response = await fetch('/api/vote/' + brandId, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' }
+                });
+
+                if (!response.ok) throw new Error('Vote failed');
+
+                const data = await response.json();
+                countSpan.textContent = data.voteCount;
+                totalSpan.textContent = data.totalVotes;
+
+                showToast('✅ Voted for ' + brandName + '!', 'success');
+                button.textContent = '🗳️ Vote Again';
+                button.disabled = false;
+            } catch (error) {
+                showToast('❌ Error casting vote. Please try again.', 'error');
+                button.textContent = '🗳️ Vote';
+                button.disabled = false;
+            }
+        }
+
+        function showToast(message, type) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.className = 'toast show ' + type;
+            setTimeout(() => {
+                toast.className = 'toast hidden';
+            }, 3000);
+        }
+    </script>
+</body>
+</html>
